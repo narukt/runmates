@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RunMates — イベント管理</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0f1a; --surface: #111827; --surface2: #1c2636;
+    --accent: #00e5a0; --danger: #ff4d6d; --maybe: #ffb703;
+    --text: #e8edf5; --muted: #6b7a99; --border: #1e2d42; --r: 16px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Noto Sans JP',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+  header {
+    position:sticky; top:0; z-index:100;
+    background:rgba(10,15,26,.88); backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--border);
+    padding:14px 20px; display:flex; align-items:center; justify-content:space-between;
+  }
+  .logo { font-family:'Bebas Neue',sans-serif; font-size:26px; letter-spacing:2px; color:var(--accent); }
+  .logo span { color:var(--muted); }
+
+  main { max-width:780px; margin:0 auto; padding:28px 16px 80px; }
+
+  .hero {
+    background:linear-gradient(135deg,#0d2236,#0a1a2e 60%,#07150f);
+    border:1px solid var(--border); border-radius:var(--r);
+    padding:32px 28px; margin-bottom:28px; position:relative; overflow:hidden;
+  }
+  .hero::before {
+    content:''; position:absolute; inset:0;
+    background:radial-gradient(ellipse at 80% 50%,rgba(0,229,160,.08),transparent 60%),
+               radial-gradient(ellipse at 20% 80%,rgba(0,184,255,.06),transparent 50%);
+  }
+  .hero h1 { font-family:'Bebas Neue',sans-serif; font-size:36px; letter-spacing:3px; line-height:1; margin-bottom:8px; }
+  .hero p { color:var(--muted); font-size:14px; }
+
+  .tabs { display:flex; gap:6px; margin-bottom:24px; background:var(--surface); border-radius:12px; padding:6px; overflow-x:auto; }
+  .tab {
+    flex-shrink:0; padding:10px 14px; border:none; border-radius:8px;
+    background:transparent; color:var(--muted);
+    font-family:'Noto Sans JP',sans-serif; font-size:13px; font-weight:500; cursor:pointer; transition:all .2s;
+  }
+  .tab.active { background:var(--surface2); color:var(--accent); }
+
+  .event-list { display:flex; flex-direction:column; gap:14px; }
+  .event-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--r);
+    overflow:hidden; cursor:pointer; transition:transform .15s,border-color .15s;
+  }
+  .event-card:hover { transform:translateY(-2px); border-color:#2a3d58; }
+  .card-header { padding:18px 20px 14px; display:flex; align-items:flex-start; gap:14px; }
+  .type-icon {
+    flex-shrink:0; width:46px; height:46px; border-radius:12px;
+    display:flex; align-items:center; justify-content:center; font-size:22px;
+  }
+  .card-info { flex:1; }
+  .card-info h3 { font-size:16px; font-weight:700; margin-bottom:6px; }
+  .card-meta { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { font-size:12px; color:var(--muted); background:var(--surface2); border-radius:6px; padding:3px 8px; }
+  .card-footer { border-top:1px solid var(--border); padding:12px 20px; display:flex; align-items:center; justify-content:space-between; }
+  .att-row { display:flex; gap:12px; }
+  .att-chip { display:flex; align-items:center; gap:5px; font-size:12px; }
+  .dot { width:8px; height:8px; border-radius:50%; }
+
+  .btn {
+    padding:7px 16px; border-radius:8px; border:none; cursor:pointer;
+    font-family:'Noto Sans JP',sans-serif; font-size:12px; font-weight:700; transition:all .15s;
+  }
+  .btn-primary { background:var(--accent); color:#000; }
+  .btn-primary:hover { background:#00ffb3; }
+  .btn-danger { background:rgba(255,77,109,.15); color:var(--danger); border:1px solid rgba(255,77,109,.3); }
+  .btn-danger:hover { background:rgba(255,77,109,.25); }
+  .btn-ghost { background:var(--surface2); color:var(--muted); border:1px solid var(--border); }
+  .btn-ghost:hover { color:var(--text); }
+
+  .overlay {
+    display:none; position:fixed; inset:0; z-index:200;
+    background:rgba(0,0,0,.7); backdrop-filter:blur(4px);
+    align-items:flex-end; justify-content:center;
+  }
+  .overlay.open { display:flex; animation:fadeIn .2s; }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  .modal {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:20px 20px 0 0; width:100%; max-width:780px;
+    max-height:92vh; overflow-y:auto; padding:28px 24px 40px;
+    animation:slideUp .25s cubic-bezier(.32,1,.5,1);
+  }
+  @keyframes slideUp { from{transform:translateY(60px);opacity:0} to{transform:translateY(0);opacity:1} }
+  .modal-close {
+    float:right; background:var(--surface2); border:none; color:var(--muted);
+    width:32px; height:32px; border-radius:50%; font-size:18px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .modal h2 { font-family:'Bebas Neue',sans-serif; font-size:28px; letter-spacing:2px; margin-bottom:4px; }
+  .modal .sub { color:var(--muted); font-size:13px; margin-bottom:20px; }
+
+  .detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:24px; }
+  .ditem { background:var(--surface2); border-radius:10px; padding:14px; }
+  .ditem .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px; }
+  .ditem .val { font-size:15px; font-weight:700; }
+
+  .section-title { font-size:14px; font-weight:700; margin-bottom:12px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+  .name-row { margin-bottom:12px; }
+  .txt {
+    width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:10px;
+    padding:11px 14px; color:var(--text); font-family:'Noto Sans JP',sans-serif; font-size:14px;
+    outline:none; transition:border-color .2s;
+  }
+  .txt:focus { border-color:var(--accent); }
+  .txt::placeholder { color:var(--muted); }
+  .rsvp-row { display:flex; gap:10px; }
+  .rsvp-btn {
+    flex:1; padding:12px; border-radius:10px; border:2px solid transparent;
+    cursor:pointer; font-family:'Noto Sans JP',sans-serif; font-size:13px; font-weight:700;
+    transition:all .15s; display:flex; flex-direction:column; align-items:center; gap:4px;
+  }
+  .rsvp-go    { background:rgba(0,229,160,.1); color:var(--accent); border-color:rgba(0,229,160,.2); }
+  .rsvp-maybe { background:rgba(255,183,3,.1); color:var(--maybe); border-color:rgba(255,183,3,.2); }
+  .rsvp-no    { background:rgba(255,77,109,.1); color:var(--danger); border-color:rgba(255,77,109,.2); }
+  .rsvp-icon { font-size:20px; }
+
+  .att-groups { display:flex; flex-direction:column; gap:16px; }
+  .att-gtitle { font-size:12px; font-weight:700; margin-bottom:8px; }
+  .att-names { display:flex; flex-wrap:wrap; gap:8px; }
+  .att-name { background:var(--surface2); border-radius:8px; padding:5px 12px; font-size:13px; }
+
+  .ev-actions { display:flex; gap:8px; margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid var(--border); }
+
+  .form-wrap { display:flex; flex-direction:column; gap:14px; }
+  .fg label { display:block; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+  .fi, .fs, .fta {
+    width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:10px;
+    padding:12px 14px; color:var(--text); font-family:'Noto Sans JP',sans-serif; font-size:14px;
+    outline:none; transition:border-color .2s;
+  }
+  .fi:focus,.fs:focus,.fta:focus { border-color:var(--accent); }
+  .fi::placeholder,.fta::placeholder { color:var(--muted); }
+  .fs { appearance:none; cursor:pointer; }
+  .fta { resize:vertical; min-height:80px; }
+  .form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .btn-full {
+    width:100%; padding:14px; border-radius:12px; border:none; cursor:pointer;
+    font-family:'Bebas Neue',sans-serif; font-size:20px; letter-spacing:2px;
+    background:var(--accent); color:#000; transition:all .15s; margin-top:8px;
+  }
+  .btn-full:hover { background:#00ffb3; transform:translateY(-1px); }
+
+  /* type manager */
+  .tm-list { display:flex; flex-direction:column; gap:10px; margin-bottom:20px; }
+  .tm-row { display:flex; align-items:center; gap:10px; background:var(--surface2); border-radius:12px; padding:10px 14px; }
+  .tm-emoji { font-size:24px; width:36px; text-align:center; cursor:pointer; }
+  .tm-name {
+    flex:1; background:transparent; border:none; border-bottom:1px solid transparent;
+    color:var(--text); font-family:'Noto Sans JP',sans-serif; font-size:14px; font-weight:700; outline:none; transition:border-color .2s;
+  }
+  .tm-name:focus { border-bottom-color:var(--accent); }
+  .cdots { display:flex; gap:6px; }
+  .cdot { width:18px; height:18px; border-radius:50%; cursor:pointer; border:2px solid transparent; transition:transform .1s; flex-shrink:0; }
+  .cdot:hover { transform:scale(1.2); }
+  .cdot.sel { border-color:#fff; box-shadow:0 0 0 1px rgba(255,255,255,.3); }
+  .tm-del { background:none; border:none; color:var(--muted); font-size:18px; cursor:pointer; padding:4px; line-height:1; }
+  .tm-del:hover { color:var(--danger); }
+  .ep-popup {
+    position:fixed; z-index:500; background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:12px; display:flex; flex-wrap:wrap; gap:4px; max-width:240px; box-shadow:0 8px 32px rgba(0,0,0,.6);
+  }
+  .ep-em { font-size:20px; cursor:pointer; padding:4px 5px; border-radius:6px; line-height:1; }
+  .ep-em:hover { background:var(--surface2); }
+
+  .loading { text-align:center; padding:60px 20px; color:var(--muted); }
+  .spinner { width:32px; height:32px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; margin:0 auto 12px; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  .empty-state { text-align:center; padding:60px 20px; color:var(--muted); }
+  .empty-state .eicon { font-size:48px; margin-bottom:12px; }
+
+  .sync-badge {
+    display:inline-flex; align-items:center; gap:5px;
+    font-size:11px; color:var(--muted); padding:3px 10px;
+    background:var(--surface2); border-radius:999px;
+  }
+  .sdot { width:6px; height:6px; border-radius:50%; background:var(--accent); }
+
+  .toast {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:var(--accent); color:#000; padding:10px 24px; border-radius:999px;
+    font-weight:700; font-size:14px; z-index:999; pointer-events:none;
+    animation:toastIn .3s forwards;
+  }
+  @keyframes toastIn { from{opacity:0;transform:translateX(-50%) translateY(10px)} to{opacity:1;transform:translateX(-50%) translateY(0)} }
+
+  /* ── LOADER OVERLAY ── */
+  .loader-overlay {
+    display:none; position:fixed; inset:0; z-index:400;
+    background:rgba(0,0,0,.6); backdrop-filter:blur(3px);
+    align-items:center; justify-content:center;
+  }
+  .loader-overlay.show { display:flex; }
+  .loader-box {
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--r);
+    padding:32px 40px; display:flex; flex-direction:column; align-items:center; gap:14px;
+  }
+  .loader-box .spinner { margin:0; }
+  .loader-box p { font-size:14px; color:var(--muted); }
+
+  /* ── NICKNAME BANNER ── */
+  .nick-banner {
+    display:none; background:linear-gradient(135deg,rgba(0,229,160,.08),rgba(0,184,255,.05));
+    border:1px solid rgba(0,229,160,.2); border-radius:var(--r);
+    padding:18px 20px; margin-bottom:20px; align-items:center; gap:14px;
+  }
+  .nick-banner.show { display:flex; }
+  .nick-banner .nick-icon { font-size:28px; }
+  .nick-banner .nick-body { flex:1; }
+  .nick-banner .nick-body p { font-size:13px; color:var(--muted); margin-bottom:8px; }
+  .nick-input-row { display:flex; gap:8px; }
+
+  /* ── RSVP NAME DISPLAY ── */
+  .rsvp-name-bar {
+    display:flex; align-items:center; justify-content:space-between;
+    background:var(--surface2); border-radius:10px; padding:10px 14px; margin-bottom:12px;
+  }
+  .rsvp-name-bar .rsvp-who { font-size:14px; font-weight:700; }
+  .rsvp-name-bar .rsvp-who span { color:var(--accent); }
+  .rsvp-change-btn { font-size:12px; color:var(--muted); background:none; border:none; cursor:pointer; text-decoration:underline; }
+  .rsvp-change-btn:hover { color:var(--text); }
+
+  .confirm-overlay {
+    display:none; position:fixed; inset:0; z-index:300;
+    background:rgba(0,0,0,.8); align-items:center; justify-content:center;
+  }
+  .confirm-overlay.open { display:flex; }
+  .confirm-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:28px 24px; max-width:340px; width:90%; text-align:center; }
+  .confirm-box h3 { font-size:18px; font-weight:700; margin-bottom:10px; }
+  .confirm-box p { font-size:14px; color:var(--muted); margin-bottom:20px; }
+  .confirm-actions { display:flex; gap:10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Run<span>Mates</span></div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <span class="sync-badge" id="syncBadge"><span class="sdot"></span>同期中</span>
+    <button class="btn btn-ghost" id="btnTypeManager">⚙️ 種別管理</button>
+    <button class="btn btn-primary" id="btnOpenCreate">＋ イベント作成</button>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <h1>UPCOMING EVENTS</h1>
+    <p>仲間のイベントを確認して、出欠を登録しよう</p>
+  </div>
+  <div class="tabs" id="tabBar"></div>
+  <!-- NICKNAME BANNER (shown when no name set) -->
+  <div class="nick-banner" id="nickBanner">
+    <div class="nick-icon">👋</div>
+    <div class="nick-body">
+      <p>名前を登録すると出欠登録がかんたんになります</p>
+      <div class="nick-input-row">
+        <input class="fi" id="bannerNickInput" placeholder="あなたの名前" style="flex:1;padding:9px 12px;font-size:13px">
+        <button class="btn btn-primary" id="btnBannerSaveNick" style="white-space:nowrap">登録</button>
+      </div>
+    </div>
+    <button class="btn btn-ghost" id="btnDismissBanner" style="align-self:flex-start;padding:4px 10px;font-size:11px">後で</button>
+  </div>
+  <div class="event-list" id="eventList">
+    <div class="loading"><div class="spinner"></div><p>読み込み中...</p></div>
+  </div>
+</main>
+
+<!-- DETAIL MODAL -->
+<div class="overlay" id="detailOverlay">
+  <div class="modal" id="detailModal">
+    <button class="modal-close" id="btnCloseDetail">✕</button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<!-- CREATE/EDIT MODAL -->
+<div class="overlay" id="createOverlay">
+  <div class="modal">
+    <button class="modal-close" id="btnCloseCreate">✕</button>
+    <h2 id="formTitle">NEW EVENT</h2>
+    <p class="sub" id="formSub">新しいイベントを作成します</p>
+    <div class="form-wrap">
+      <div class="fg"><label>イベント名</label><input class="fi" id="f_title" placeholder="例：皇居ランニング"></div>
+      <div class="fg"><label>種別</label><select class="fs" id="f_type"></select></div>
+      <div class="form-row">
+        <div class="fg"><label>日付</label><input class="fi" id="f_date" type="date"></div>
+        <div class="fg"><label>時間</label><input class="fi" id="f_time" type="time"></div>
+      </div>
+      <div class="fg"><label>集合場所</label><input class="fi" id="f_place" placeholder="例：丸の内仲通り"></div>
+      <div class="fg"><label>コース・内容</label><textarea class="fta" id="f_course" placeholder="例：皇居1周 約5km、初心者歓迎！"></textarea></div>
+      <button class="btn-full" id="btnFormSubmit">CREATE EVENT</button>
+    </div>
+  </div>
+</div>
+
+<!-- TYPE MANAGER MODAL -->
+<div class="overlay" id="typeOverlay">
+  <div class="modal">
+    <button class="modal-close" id="btnCloseTypes">✕</button>
+    <h2>MANAGE TYPES</h2>
+    <p class="sub">イベント種別を追加・編集・削除できます</p>
+    <div class="tm-list" id="tmList"></div>
+    <button class="btn-full" id="btnAddType" style="font-size:16px;letter-spacing:1px">＋ 種別を追加</button>
+  </div>
+</div>
+
+<!-- LOADER -->
+<div class="loader-overlay" id="loaderOverlay">
+  <div class="loader-box">
+    <div class="spinner"></div>
+    <p id="loaderMsg">処理中...</p>
+  </div>
+</div>
+
+<!-- NICKNAME SETUP MODAL -->
+<div class="overlay" id="nickOverlay">
+  <div class="modal">
+    <h2>はじめまして！</h2>
+    <p class="sub">あなたの名前を登録すると、出欠登録がかんたんになります</p>
+    <div class="form-wrap">
+      <div class="fg">
+        <label>あなたの名前</label>
+        <input class="fi" id="nickInput" placeholder="例：田中">
+      </div>
+      <button class="btn-full" id="btnSaveNick">名前を登録して始める</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM DELETE -->
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <h3>イベントを削除しますか？</h3>
+    <p>この操作は元に戻せません。出欠情報もすべて削除されます。</p>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" style="flex:1;padding:12px" id="btnCancelDelete">キャンセル</button>
+      <button class="btn btn-danger" style="flex:1;padding:12px" id="btnConfirmDelete">削除する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════
+//  CONSTANTS & STATE
+// ════════════════════════════════════
+const STORAGE_KEY = 'runmates-events-v1';
+const TYPES_KEY   = 'runmates-types-v1';
+
+const COLOR_OPTS = [
+  { key:'green',  bg:'rgba(0,229,160,.12)',  dot:'#00e5a0' },
+  { key:'blue',   bg:'rgba(0,184,255,.12)',  dot:'#00b8ff' },
+  { key:'yellow', bg:'rgba(255,183,3,.12)',  dot:'#ffb703' },
+  { key:'red',    bg:'rgba(255,77,109,.12)', dot:'#ff4d6d' },
+  { key:'purple', bg:'rgba(168,85,247,.12)', dot:'#a855f7' },
+  { key:'orange', bg:'rgba(251,146,60,.12)', dot:'#fb923c' },
+];
+const DEFAULT_TYPES = [
+  { id:'run',   emoji:'🏃', label:'ランニング',   color:'green'  },
+  { id:'trail', emoji:'🏔', label:'トレイルラン', color:'yellow' },
+  { id:'walk',  emoji:'🚶', label:'ウォーキング', color:'blue'   },
+  { id:'other', emoji:'✨', label:'その他',       color:'red'    },
+];
+const EMOJI_LIST = ['🏃','🏔','🚶','🚴','🏊','⛷️','🤸','🧘','🎽','🥇','🏅','🎯','🌄','🌿','🌊','⛰️','🌲','🏞️','🎿','🛶','🏋️','🤼','🥊','🏸','🎾','⚽','🏀','🎱','🎲','✨','🌟','💪','🔥','🎉','🍺','☕','🍙','🗓️','📍','🚩'];
+const SAMPLE_EVENTS = [
+  { id:'e1', title:'皇居モーニングラン', type:'run', date:'2026-03-08', time:'07:00', place:'丸の内仲通り（三菱一号館前）', course:'皇居外周 約5km×1〜2周。ペースは6min/kmくらいのゆっくりペース。初参加大歓迎！', attendees:{go:['田中','佐藤','鈴木'],maybe:['山田'],no:[]} },
+  { id:'e2', title:'高尾山トレイル', type:'trail', date:'2026-03-15', time:'08:30', place:'高尾山口駅 改札前', course:'稲荷山コース〜山頂〜もみじ台〜一丁平 往復 約15km', attendees:{go:['田中','山田','伊藤'],maybe:['佐藤','鈴木'],no:['中村']} },
+];
+
+let appEvents    = [];
+let appTypes     = [];
+let curFilter    = 'all';
+let curEventId   = null;
+let editingId    = null;
+let deletingId   = null;
+let emojiTarget  = null;
+let myName       = localStorage.getItem('runmates_nickname') || '';
+
+// ════════════════════════════════════
+//  HELPERS
+// ════════════════════════════════════
+function getType(id) { return appTypes.find(t => t.id === id) || { emoji:'❓', label:'不明', color:'red' }; }
+function getColor(k) { return COLOR_OPTS.find(c => c.key === k) || COLOR_OPTS[0]; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ════════════════════════════════════
+//  LOADER
+// ════════════════════════════════════
+function showLoader(msg) {
+  document.getElementById('loaderMsg').textContent = msg || '処理中...';
+  document.getElementById('loaderOverlay').classList.add('show');
+}
+function hideLoader() {
+  document.getElementById('loaderOverlay').classList.remove('show');
+}
+
+// ════════════════════════════════════
+//  NICKNAME
+// ════════════════════════════════════
+function saveNickname(name) {
+  myName = name.trim();
+  if (myName) localStorage.setItem('runmates_nickname', myName);
+  document.getElementById('nickBanner').classList.remove('show');
+  document.getElementById('nickOverlay').classList.remove('open');
+  showToast('👋 ようこそ、' + myName + 'さん！');
+}
+
+function initNicknameBanner() {
+  if (!myName) {
+    document.getElementById('nickBanner').classList.add('show');
+  }
+}
+
+// ════════════════════════════════════
+//  STORAGE
+// ════════════════════════════════════
+function hasStorage() { return typeof window.storage !== 'undefined' && window.storage !== null; }
+
+async function loadAll() {
+  if (hasStorage()) {
+    try { const r = await window.storage.get(TYPES_KEY,true); appTypes = r?.value ? JSON.parse(r.value) : [...DEFAULT_TYPES]; }
+    catch(e) { appTypes = [...DEFAULT_TYPES]; }
+    try {
+      const r = await window.storage.get(STORAGE_KEY,true);
+      if (r?.value) { appEvents = JSON.parse(r.value); }
+      else { appEvents = SAMPLE_EVENTS; await saveEvents(); }
+    } catch(e) { appEvents = SAMPLE_EVENTS; }
+  } else {
+    appTypes  = [...DEFAULT_TYPES];
+    appEvents = SAMPLE_EVENTS;
+  }
+  renderTabs();
+  renderList();
+}
+
+async function saveEvents() {
+  if (!hasStorage()) return;
+  setSyncBadge('saving');
+  try { await window.storage.set(STORAGE_KEY, JSON.stringify(appEvents), true); setSyncBadge('saved'); }
+  catch(e) { setSyncBadge('error'); }
+}async function saveTypes() {
+  if (!hasStorage()) return;
+  try { await window.storage.set(TYPES_KEY, JSON.stringify(appTypes), true); }
+  catch(e) {}
+}
+
+function setSyncBadge(state) {
+  const b = document.getElementById('syncBadge');
+  if (!b) return;
+  if (state==='saving') b.innerHTML = '<span class="sdot" style="background:var(--maybe)"></span>保存中...';
+  else if (state==='saved') { b.innerHTML = '<span class="sdot"></span>同期済'; setTimeout(()=>{ b.innerHTML='<span class="sdot"></span>同期中'; },2000); }
+  else b.innerHTML = '<span class="sdot" style="background:var(--danger)"></span>保存エラー';
+}
+
+// ════════════════════════════════════
+//  TABS
+// ════════════════════════════════════
+function renderTabs() {
+  const bar = document.getElementById('tabBar');
+  if (!bar) return;
+  let html = '<button class="tab' + (curFilter==='all'?' active':'') + '" data-filter="all">すべて</button>';
+  appTypes.forEach(t => {
+    html += '<button class="tab' + (curFilter===t.id?' active':'') + '" data-filter="' + esc(t.id) + '">' + t.emoji + ' ' + esc(t.label) + '</button>';
+  });
+  bar.innerHTML = html;
+  bar.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', function() {
+      bar.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      curFilter = this.dataset.filter;
+      renderList();
+    });
+  });
+}
+
+// ════════════════════════════════════
+//  EVENT LIST
+// ════════════════════════════════════
+function renderList() {
+  const list = document.getElementById('eventList');
+  if (!list) return;
+  const filtered = curFilter==='all' ? appEvents : appEvents.filter(e => e.type===curFilter);
+  if (!filtered.length) {
+    list.innerHTML = '<div class="empty-state"><div class="eicon">🏁</div><p>イベントがありません</p></div>';
+    return;
+  }
+  const today = new Date(); today.setHours(0,0,0,0);
+  list.innerHTML = '';
+  filtered.forEach(ev => {
+    const t = getType(ev.type);
+    const c = getColor(t.color);
+    const d = new Date(ev.date);
+    const past = d < today;
+    const dateStr = d.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'});
+    const go = ev.attendees.go.length, maybe = ev.attendees.maybe.length, no = ev.attendees.no.length;
+    const card = document.createElement('div');
+    card.className = 'event-card';
+    card.innerHTML =
+      '<div class="card-header">' +
+        '<div class="type-icon" style="background:' + c.bg + '">' + t.emoji + '</div>' +
+        '<div class="card-info">' +
+          '<h3>' + esc(ev.title) + (past?' <span style="font-size:11px;color:var(--muted);font-weight:400">(終了)</span>':'') + '</h3>' +
+          '<div class="card-meta">' +
+            '<span class="chip">📅 ' + dateStr + '</span>' +
+            '<span class="chip">⏰ ' + esc(ev.time) + '</span>' +
+            '<span class="chip">📍 ' + esc(ev.place) + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card-footer">' +
+        '<div class="att-row">' +
+          '<span class="att-chip"><span class="dot" style="background:var(--accent)"></span>' + go + '人参加</span>' +
+          '<span class="att-chip"><span class="dot" style="background:var(--maybe)"></span>' + maybe + '人たぶん</span>' +
+          '<span class="att-chip"><span class="dot" style="background:var(--danger)"></span>' + no + '人不参加</span>' +
+        '</div>' +
+        '<button class="btn btn-primary rsvp-card-btn">出欠を登録</button>' +
+      '</div>';
+    card.addEventListener('click', () => openDetail(ev.id));
+    card.querySelector('.rsvp-card-btn').addEventListener('click', e => { e.stopPropagation(); openDetail(ev.id); });
+    list.appendChild(card);
+  });
+}
+
+// ════════════════════════════════════
+//  DETAIL MODAL
+// ════════════════════════════════════
+function openDetail(id) {
+  curEventId = id;
+  renderDetail();
+  document.getElementById('detailOverlay').classList.add('open');
+}
+function closeDetail() { document.getElementById('detailOverlay').classList.remove('open'); }
+
+function renderDetail() {
+  const ev = appEvents.find(x => x.id===curEventId);
+  if (!ev) return;
+  const t = getType(ev.type);
+  const dateStr = new Date(ev.date).toLocaleDateString('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  const mc = document.getElementById('modalContent');
+  if (!mc) return;
+  mc.innerHTML =
+    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">' +
+      '<span style="font-size:32px">' + t.emoji + '</span>' +
+      '<div style="flex:1"><h2>' + esc(ev.title) + '</h2><p class="sub">' + esc(t.label) + '</p></div>' +
+    '</div>' +
+    '<div class="ev-actions">' +
+      '<button class="btn btn-ghost" id="btnEdit">✏️ 編集</button>' +
+      '<button class="btn btn-danger" id="btnDelete">🗑 削除</button>' +
+    '</div>' +
+    '<div class="detail-grid">' +
+      '<div class="ditem"><div class="lbl">日付</div><div class="val">' + dateStr + '</div></div>' +
+      '<div class="ditem"><div class="lbl">時間</div><div class="val">' + esc(ev.time) + '</div></div>' +
+      '<div class="ditem" style="grid-column:1/-1"><div class="lbl">集合場所</div><div class="val">📍 ' + esc(ev.place) + '</div></div>' +
+      '<div class="ditem" style="grid-column:1/-1"><div class="lbl">コース・内容</div><div class="val" style="font-size:14px;font-weight:500;line-height:1.6">' + esc(ev.course||'—') + '</div></div>' +
+    '</div>' +
+    '<div style="margin-bottom:24px">' +
+      '<div class="section-title">出欠を登録</div>' +
+      (myName
+        ? '<div class="rsvp-name-bar"><div class="rsvp-who">登録名：<span>' + esc(myName) + '</span></div><button class="rsvp-change-btn" id="rsvpChangeName">変更</button></div>'
+        : '<div class="name-row"><input class="txt" id="rsvp_name" placeholder="あなたの名前を入力"></div>'
+      ) +
+      '<div class="rsvp-row">' +
+        '<button class="rsvp-btn rsvp-go" id="rsvpGo"><span class="rsvp-icon">✅</span>参加</button>' +
+        '<button class="rsvp-btn rsvp-maybe" id="rsvpMaybe"><span class="rsvp-icon">🤔</span>たぶん参加</button>' +
+        '<button class="rsvp-btn rsvp-no" id="rsvpNo"><span class="rsvp-icon">❌</span>不参加</button>' +
+      '</div>' +
+    '</div>' +
+    '<div>' +
+      '<div class="section-title">参加状況</div>' +
+      '<div class="att-groups" id="attGroups"></div>' +
+    '</div>';
+
+  document.getElementById('btnEdit').addEventListener('click', () => openEdit(ev.id));
+  document.getElementById('btnDelete').addEventListener('click', () => askDelete(ev.id));
+  document.getElementById('rsvpGo').addEventListener('click', () => doRsvp('go'));
+  document.getElementById('rsvpMaybe').addEventListener('click', () => doRsvp('maybe'));
+  document.getElementById('rsvpNo').addEventListener('click', () => doRsvp('no'));
+  document.getElementById('rsvpChangeName')?.addEventListener('click', () => {
+    myName = '';
+    localStorage.removeItem('runmates_nickname');
+    renderDetail();
+  });
+  renderAttendees();
+}
+
+function renderAttendees() {
+  const el = document.getElementById('attGroups');
+  if (!el) return;
+  const ev = appEvents.find(x => x.id===curEventId);
+  if (!ev) return;
+  const groups = [
+    { label:'✅ 参加 ('+ev.attendees.go.length+'人)',    cls:'color:var(--accent)',    names:ev.attendees.go },
+    { label:'🤔 たぶん参加 ('+ev.attendees.maybe.length+'人)', cls:'color:var(--maybe)',    names:ev.attendees.maybe },
+    { label:'❌ 不参加 ('+ev.attendees.no.length+'人)',  cls:'color:var(--danger)',   names:ev.attendees.no },
+  ];
+  el.innerHTML = groups.map(g =>
+    '<div style="margin-bottom:4px">' +
+      '<div class="att-gtitle" style="' + g.cls + '">' + g.label + '</div>' +
+      '<div class="att-names">' +
+        (g.names.length ? g.names.map(n=>'<span class="att-name">'+esc(n)+'</span>').join('') : '<span style="font-size:13px;color:var(--muted)">—</span>') +
+      '</div>' +
+    '</div>'
+  ).join('');
+}
+
+async function doRsvp(status) {
+  const name = myName || (document.getElementById('rsvp_name')?.value || '').trim();
+  if (!name) { showToast('名前を入力してください'); return; }
+  // 初回入力なら記憶する
+  if (!myName && name) {
+    myName = name;
+    localStorage.setItem('runmates_nickname', myName);
+    document.getElementById('nickBanner').classList.remove('show');
+  }
+  const ev = appEvents.find(x => x.id===curEventId);
+  if (!ev) return;
+  ['go','maybe','no'].forEach(s => { ev.attendees[s] = ev.attendees[s].filter(n => n!==name); });
+  ev.attendees[status].push(name);
+  await saveEvents();
+  renderAttendees();
+  // 名前バーを再描画（初回入力後に自動でバーに切り替える）
+  const nameArea = document.querySelector('.name-row, .rsvp-name-bar');
+  if (nameArea && !document.querySelector('.rsvp-name-bar')) {
+    nameArea.outerHTML = '<div class="rsvp-name-bar"><div class="rsvp-who">登録名：<span>' + esc(myName) + '</span></div><button class="rsvp-change-btn" id="rsvpChangeName">変更</button></div>';
+    document.getElementById('rsvpChangeName')?.addEventListener('click', () => { myName=''; localStorage.removeItem('runmates_nickname'); renderDetail(); });
+  }
+  renderList();
+  const labels = {go:'参加',maybe:'たぶん参加',no:'不参加'};
+  showToast(name+'さん：'+labels[status]+'で登録しました！');
+}
+
+// ════════════════════════════════════
+//  DELETE
+// ════════════════════════════════════
+function askDelete(id) {
+  deletingId = id;
+  document.getElementById('confirmOverlay').classList.add('open');
+}
+async function doDelete() {
+  showLoader('削除中...');
+  appEvents = appEvents.filter(e => e.id!==deletingId);
+  await saveEvents();
+  hideLoader();
+  document.getElementById('confirmOverlay').classList.remove('open');
+  closeDetail();
+  renderList();
+  showToast('イベントを削除しました');
+}
+
+// ════════════════════════════════════
+//  CREATE / EDIT MODAL
+// ════════════════════════════════════
+function refreshTypeSelect() {
+  const sel = document.getElementById('f_type');
+  if (!sel) return;
+  sel.innerHTML = appTypes.map(t => '<option value="' + esc(t.id) + '">' + t.emoji + ' ' + esc(t.label) + '</option>').join('');
+}
+
+function openCreate() {
+  editingId = null;
+  document.getElementById('formTitle').textContent = 'NEW EVENT';
+  document.getElementById('formSub').textContent   = '新しいイベントを作成します';
+  document.getElementById('btnFormSubmit').textContent = 'CREATE EVENT';
+  document.getElementById('f_title').value  = '';
+  document.getElementById('f_time').value   = '';
+  document.getElementById('f_place').value  = '';
+  document.getElementById('f_course').value = '';
+  document.getElementById('f_date').value   = new Date().toISOString().split('T')[0];
+  refreshTypeSelect();
+  if (appTypes[0]) document.getElementById('f_type').value = appTypes[0].id;
+  document.getElementById('createOverlay').classList.add('open');
+}
+
+function openEdit(id) {
+  const ev = appEvents.find(x => x.id===id);
+  if (!ev) return;
+  editingId = id;
+  document.getElementById('formTitle').textContent = 'EDIT EVENT';
+  document.getElementById('formSub').textContent   = 'イベント情報を編集します';
+  document.getElementById('btnFormSubmit').textContent = 'UPDATE EVENT';
+  refreshTypeSelect();
+  document.getElementById('f_title').value  = ev.title;
+  document.getElementById('f_type').value   = ev.type;
+  document.getElementById('f_date').value   = ev.date;
+  document.getElementById('f_time').value   = ev.time;
+  document.getElementById('f_place').value  = ev.place;
+  document.getElementById('f_course').value = ev.course||'';
+  closeDetail();
+  document.getElementById('createOverlay').classList.add('open');
+}
+
+function closeCreate() { document.getElementById('createOverlay').classList.remove('open'); }
+
+async function doFormSubmit() {
+  const title = (document.getElementById('f_title')?.value||'').trim();
+  const date  = document.getElementById('f_date')?.value||'';
+  const time  = document.getElementById('f_time')?.value||'';
+  const place = (document.getElementById('f_place')?.value||'').trim();
+  const type  = document.getElementById('f_type')?.value||'';
+  const course= (document.getElementById('f_course')?.value||'').trim();
+  if (!title||!date||!place) { showToast('タイトル・日付・場所は必須です'); return; }
+  showLoader(editingId ? 'イベントを更新中...' : 'イベントを作成中...');
+  if (editingId) {
+    const ev = appEvents.find(x => x.id===editingId);
+    if (ev) { ev.title=title; ev.type=type; ev.date=date; ev.time=time||'00:00'; ev.place=place; ev.course=course; }
+    await saveEvents(); hideLoader(); renderList(); closeCreate(); showToast('イベントを更新しました！');
+  } else {
+    appEvents.unshift({ id:'e'+Date.now(), title, type, date, time:time||'00:00', place, course, attendees:{go:[],maybe:[],no:[]} });
+    await saveEvents(); hideLoader(); renderList(); closeCreate(); showToast('イベントを作成しました！');
+  }
+}
+
+// ════════════════════════════════════
+//  TYPE MANAGER
+// ════════════════════════════════════
+function openTypeManager() { renderTypeManager(); document.getElementById('typeOverlay').classList.add('open'); }
+function closeTypeManager() { closeEmojiPicker(); document.getElementById('typeOverlay').classList.remove('open'); }
+
+function renderTypeManager() {
+  const list = document.getElementById('tmList');
+  if (!list) return;
+  list.innerHTML = '';
+  appTypes.forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'tm-row';
+    row.id = 'tmrow-'+t.id;
+    const dots = COLOR_OPTS.map(c =>
+      '<span class="cdot' + (t.color===c.key?' sel':'') + '" style="background:'+c.dot+'" data-color="'+c.key+'" data-typeid="'+esc(t.id)+'"></span>'
+    ).join('');
+    const canDel = appTypes.length > 1;
+    row.innerHTML =
+      '<span class="tm-emoji" data-typeid="'+esc(t.id)+'">'+t.emoji+'</span>' +
+      '<input class="tm-name" value="'+esc(t.label)+'" data-typeid="'+esc(t.id)+'" placeholder="種別名">' +
+      '<div class="cdots">'+dots+'</div>' +
+      (canDel ? '<button class="tm-del" data-typeid="'+esc(t.id)+'">✕</button>' : '<span style="width:26px"></span>');
+
+    row.querySelector('.tm-emoji').addEventListener('click', function() { openEmojiPicker(this.dataset.typeid); });
+    row.querySelector('.tm-name').addEventListener('change', function() {
+      const tp = appTypes.find(x=>x.id===this.dataset.typeid);
+      if (tp) { tp.label = this.value.trim()||tp.label; saveTypes(); renderTabs(); }
+    });
+    row.querySelectorAll('.cdot').forEach(dot => {
+      dot.addEventListener('click', function() {
+        const tp = appTypes.find(x=>x.id===this.dataset.typeid);
+        if (tp) { tp.color=this.dataset.color; saveTypes(); renderTypeManager(); renderList(); }
+      });
+    });
+    if (canDel) {
+      row.querySelector('.tm-del').addEventListener('click', function() {
+        const id = this.dataset.typeid;
+        appTypes = appTypes.filter(x=>x.id!==id);
+        if (curFilter===id) curFilter='all';
+        saveTypes(); renderTypeManager(); renderTabs(); renderList(); refreshTypeSelect();
+      });
+    }
+    list.appendChild(row);
+  });
+}
+
+function addNewType() {
+  const newId = 'type-'+Date.now();
+  appTypes.push({id:newId, emoji:'🎯', label:'新しい種別', color:'purple'});
+  saveTypes(); renderTypeManager(); renderTabs(); refreshTypeSelect();
+  setTimeout(()=>{
+    const inp = document.querySelector('#tmrow-'+newId+' .tm-name');
+    if (inp) { inp.focus(); inp.select(); }
+  },50);
+}
+
+// emoji picker
+function openEmojiPicker(typeId) {
+  closeEmojiPicker();
+  emojiTarget = typeId;
+  const trigger = document.querySelector('#tmrow-'+typeId+' .tm-emoji');
+  if (!trigger) return;
+  const rect = trigger.getBoundingClientRect();
+  const picker = document.createElement('div');
+  picker.className = 'ep-popup'; picker.id = 'emojiPicker';
+  picker.innerHTML = EMOJI_LIST.map(em=>'<span class="ep-em">'+em+'</span>').join('');
+  picker.style.top  = (rect.bottom+6)+'px';
+  picker.style.left = Math.min(rect.left, window.innerWidth-250)+'px';
+  document.body.appendChild(picker);
+  picker.querySelectorAll('.ep-em').forEach(sp => {
+    sp.addEventListener('click', function() {
+      const tp = appTypes.find(x=>x.id===emojiTarget);
+      if (tp) { tp.emoji=this.textContent; saveTypes(); renderTypeManager(); renderTabs(); renderList(); }
+      closeEmojiPicker();
+    });
+  });
+  setTimeout(()=>document.addEventListener('click', outsideEmojiClick),0);
+}
+function outsideEmojiClick(e) { if (!document.getElementById('emojiPicker')?.contains(e.target)) closeEmojiPicker(); }
+function closeEmojiPicker() {
+  document.getElementById('emojiPicker')?.remove();
+  document.removeEventListener('click', outsideEmojiClick);
+  emojiTarget=null;
+}
+
+// ════════════════════════════════════
+//  TOAST
+// ════════════════════════════════════
+let toastTimer;
+function showToast(msg) {
+  clearTimeout(toastTimer);
+  document.querySelectorAll('.toast').forEach(t=>t.remove());
+  const t = document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t);
+  toastTimer = setTimeout(()=>t.remove(), 2800);
+}
+
+// ════════════════════════════════════
+//  WIRE UP BUTTONS (no inline onclick)
+// ════════════════════════════════════
+document.getElementById('btnOpenCreate').addEventListener('click', openCreate);
+document.getElementById('btnTypeManager').addEventListener('click', openTypeManager);
+document.getElementById('btnCloseDetail').addEventListener('click', closeDetail);
+document.getElementById('btnCloseCreate').addEventListener('click', closeCreate);
+document.getElementById('btnCloseTypes').addEventListener('click', closeTypeManager);
+document.getElementById('btnFormSubmit').addEventListener('click', doFormSubmit);
+document.getElementById('btnAddType').addEventListener('click', addNewType);
+document.getElementById('btnCancelDelete').addEventListener('click', ()=>{ document.getElementById('confirmOverlay').classList.remove('open'); });
+document.getElementById('btnConfirmDelete').addEventListener('click', doDelete);
+
+// nickname
+document.getElementById('btnSaveNick').addEventListener('click', () => {
+  const n = (document.getElementById('nickInput')?.value||'').trim();
+  if (n) saveNickname(n); else showToast('名前を入力してください');
+});
+document.getElementById('btnBannerSaveNick').addEventListener('click', () => {
+  const n = (document.getElementById('bannerNickInput')?.value||'').trim();
+  if (n) saveNickname(n); else showToast('名前を入力してください');
+});
+document.getElementById('btnDismissBanner').addEventListener('click', () => {
+  document.getElementById('nickBanner').classList.remove('show');
+});
+
+// close modals on overlay click
+document.getElementById('detailOverlay').addEventListener('click', e=>{ if(e.target===document.getElementById('detailOverlay')) closeDetail(); });
+document.getElementById('createOverlay').addEventListener('click', e=>{ if(e.target===document.getElementById('createOverlay')) closeCreate(); });
+document.getElementById('typeOverlay').addEventListener('click', e=>{ if(e.target===document.getElementById('typeOverlay')) closeTypeManager(); });
+
+// ════════════════════════════════════
+//  INIT
+// ════════════════════════════════════
+loadAll().then(() => initNicknameBanner());
+</script>
+</body>
+</html>
